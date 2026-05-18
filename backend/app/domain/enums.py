@@ -1,6 +1,16 @@
 from enum import Enum
 
 
+class _LabelsDict:
+    """Descriptor that prevents dict attributes from becoming enum members."""
+
+    def __init__(self, labels: dict):
+        self._labels = labels
+
+    def __get__(self, obj, objtype=None):
+        return self._labels
+
+
 class Species(str, Enum):
     dog = "dog"
     cat = "cat"
@@ -8,13 +18,13 @@ class Species(str, Enum):
     human = "human"
     unknown = "unknown"
 
-    labels = {
+    labels = _LabelsDict({
         "dog": "狗",
         "cat": "猫",
         "environment": "环境声",
         "human": "人声",
         "unknown": "未知",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -31,7 +41,7 @@ class DogSoundType(str, Enum):
     scream = "scream"
     unknown = "unknown"
 
-    labels = {
+    labels = _LabelsDict({
         "short_bark": "短促吠叫",
         "continuous_bark": "连续吠叫",
         "whine": "呜咽",
@@ -40,7 +50,7 @@ class DogSoundType(str, Enum):
         "panting": "喘息",
         "scream": "尖叫",
         "unknown": "无法判断",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -57,7 +67,7 @@ class CatSoundType(str, Enum):
     chirp = "chirp"
     unknown = "unknown"
 
-    labels = {
+    labels = _LabelsDict({
         "short_meow": "短促喵叫",
         "long_meow": "拖长喵叫",
         "purr": "呼噜",
@@ -66,7 +76,7 @@ class CatSoundType(str, Enum):
         "scream": "尖叫",
         "chirp": "颤音",
         "unknown": "无法判断",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -84,7 +94,7 @@ class Emotion(str, Enum):
     defensive = "defensive"
     unknown = "unknown"
 
-    labels = {
+    labels = _LabelsDict({
         "attention_seeking": "可能在求关注",
         "hungry": "可能想吃东西",
         "alert": "可能在警戒",
@@ -94,7 +104,7 @@ class Emotion(str, Enum):
         "uncomfortable": "可能不太舒服",
         "defensive": "可能处于防御状态",
         "unknown": "暂无法判断",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -112,7 +122,7 @@ class Intent(str, Enum):
     defensive = "defensive"
     unknown = "unknown"
 
-    labels = {
+    labels = _LabelsDict({
         "attention_seeking": "可能在求关注",
         "hungry": "可能想吃东西",
         "alert": "可能在警戒",
@@ -122,7 +132,7 @@ class Intent(str, Enum):
         "uncomfortable": "可能不太舒服",
         "defensive": "可能处于防御状态",
         "unknown": "暂无法判断",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -137,14 +147,14 @@ class AudioQuality(str, Enum):
     noisy = "noisy"
     unsupported = "unsupported"
 
-    labels = {
+    labels = _LabelsDict({
         "good": "音频质量良好",
         "too_short": "音频过短",
         "too_long": "音频过长",
         "too_quiet": "声音过小",
         "noisy": "背景噪声较大",
         "unsupported": "格式不支持",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
@@ -156,11 +166,11 @@ class FeedbackType(str, Enum):
     inaccurate = "inaccurate"
     unsure = "unsure"
 
-    labels = {
+    labels = _LabelsDict({
         "accurate": "准确",
         "inaccurate": "不准确",
         "unsure": "不确定",
-    }
+    })
 
     @classmethod
     def get_label(cls, value: str) -> str:
