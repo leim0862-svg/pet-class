@@ -25,15 +25,15 @@ def health_check():
     return {"status": "ok"}
 
 
-# Routers will be included here as they are implemented
-# from app.api.pet_api import router as pet_router
-# from app.api.analysis_api import router as analysis_router
-# from app.api.feedback_api import router as feedback_router
-# from app.api.history_api import router as history_router
-# from app.api.audio_api import router as audio_router
-#
-# app.include_router(pet_router, prefix="/api/v1", tags=["pets"])
-# app.include_router(analysis_router, prefix="/api/v1", tags=["analysis"])
-# app.include_router(feedback_router, prefix="/api/v1", tags=["feedbacks"])
-# app.include_router(history_router, prefix="/api/v1", tags=["history"])
-# app.include_router(audio_router, prefix="/api/v1", tags=["audios"])
+# Import and include routers
+from app.api.analysis_api import router as analysis_router
+from app.api.audio_api import router as audio_router
+from app.api.feedback_api import router as feedback_router
+from app.api.history_api import router as history_router
+from app.api.pet_api import router as pet_router
+
+app.include_router(analysis_router)
+app.include_router(pet_router)
+app.include_router(feedback_router)
+app.include_router(history_router)
+app.include_router(audio_router)
