@@ -27,14 +27,9 @@ class RuleClassifier(PetSoundClassifier):
                 confidence=0.30,
             )
 
+        # Infer species if not provided
         if not pet_type:
-            return ClassificationResult(
-                detected_species="unknown",
-                sound_type="unknown",
-                emotion="unknown",
-                intent="unknown",
-                confidence=0.40,
-            )
+            pet_type = self._infer_species(audio_info)
 
         if pet_type == "dog":
             return self._classify_dog(audio_info, scene_text)
@@ -49,20 +44,75 @@ class RuleClassifier(PetSoundClassifier):
             confidence=0.40,
         )
 
+    def _infer_species(self, audio_info: AudioInfo | None) -> str | None:
+        """Attempt to infer cat vs dog from audio features.
+
+        Heuristics based on acoustic differences:
+        - Dogs: lower pitch (100-400Hz), bursty energy (barking), higher energy variability
+        - Cats: higher pitch (300-1200Hz), more tonal (meowing), lower energy variability
+        - Spectral centroid: dogs tend lower, cats tend higher
+        """
+        if audio_info is None:
+            return None
+
+        pitch = audio_info.pitch_fundamental
+        centroid = audio_info.spectral_centroid
+        variability = audio_info.energy_variability
+
+        # If we couldn't extract pitch, fall back to spectral centroid
+        if pitch <= 0 and centroid <= 0:
+            return None
+
+        score = 0.0  # positive = dog, negative = cat
+
+        # Pitch-based scoring
+        if pitch > 0:
+            if pitch < 300:
+                score += 2.0  # Low pitch strongly suggests dog
+            elif pitch < 500:
+                score += 1.0  # Mid-range, slight dog lean
+            elif pitch < 800:
+                score -= 1.0  # Higher range, slight cat lean
+            else:
+                score -= 2.0  # High pitch strongly suggests cat
+
+        # Spectral centroid scoring
+        if centroid > 0:
+            if centroid < 1500:
+                score += 1.0
+            elif centroid > 2500:
+                score -= 1.0
+
+        # Energy variability: dogs bark in bursts, cats meow more steadily
+        if variability > 2.0:
+            score += 1.5
+        elif variability > 1.0:
+            score += 0.5
+        elif variability < 0.3:
+            score -= 0.5
+
+        if score > 0.5:
+            return "dog"
+        if score < -0.5:
+            return "cat"
+
+        return None
+
     def _classify_dog(
         self, audio_info: AudioInfo | None, scene_text: str
     ) -> ClassificationResult:
         duration = audio_info.duration_seconds if audio_info else 0
         energy_peak_count = audio_info.energy_peak_count if audio_info else 0
+        variability = audio_info.energy_variability if audio_info else 0
 
-        # If audio_info energy_peak_count >= 3 -> continuous_bark / alert
-        if energy_peak_count >= 3:
+        # High energy bursts → continuous barking (alert or anxious)
+        if energy_peak_count >= 3 and variability > 1.0:
             return ClassificationResult(
                 detected_species="dog",
                 sound_type="continuous_bark",
                 emotion="alert",
                 intent="alert",
-                confidence=0.68,
+                confidence=0.72,
             )
 
         # Scene text triggers
@@ -74,25 +124,56 @@ class RuleClassifier(PetSoundClassifier):
                     sound_type="continuous_bark",
                     emotion="alert",
                     intent="alert",
-                    confidence=0.72,
+                    confidence=0.78,
                 )
 
-        # If duration < 2 seconds -> short_bark / excited
+        food_keywords = ["食盆", "吃", "饿", "饭", "零食"]
+        for kw in food_keywords:
+            if kw in scene_text:
+                return ClassificationResult(
+                    detected_species="dog",
+                    sound_type="short_bark",
+                    emotion="hungry",
+                    intent="hungry",
+                    confidence=0.70,
+                )
+
+        # Short sound with moderate energy → short bark (excited or attention)
         if duration < 2:
             return ClassificationResult(
                 detected_species="dog",
                 sound_type="short_bark",
                 emotion="excited",
                 intent="attention_seeking",
-                confidence=0.62,
+                confidence=0.65,
             )
 
-        # Default
+        # Long duration with moderate energy → whining or howling
+        if duration > 3 and variability < 1.0:
+            return ClassificationResult(
+                detected_species="dog",
+                sound_type="whine",
+                emotion="anxious",
+                intent="anxious",
+                confidence=0.60,
+            )
+
+        # High energy peaks but not bursty → single bark
+        if energy_peak_count >= 1:
+            return ClassificationResult(
+                detected_species="dog",
+                sound_type="short_bark",
+                emotion="excited",
+                intent="attention_seeking",
+                confidence=0.58,
+            )
+
+        # Default: give a reasonable guess rather than "unknown"
         return ClassificationResult(
             detected_species="dog",
-            sound_type="unknown",
-            emotion="unknown",
-            intent="unknown",
+            sound_type="short_bark",
+            emotion="attention_seeking",
+            intent="attention_seeking",
             confidence=0.50,
         )
 
@@ -100,9 +181,10 @@ class RuleClassifier(PetSoundClassifier):
         self, audio_info: AudioInfo | None, scene_text: str
     ) -> ClassificationResult:
         duration = audio_info.duration_seconds if audio_info else 0
+        variability = audio_info.energy_variability if audio_info else 0
 
         # Scene text: food-related
-        food_keywords = ["食盆", "吃", "饿", "饭"]
+        food_keywords = ["食盆", "吃", "饿", "饭", "零食"]
         for kw in food_keywords:
             if kw in scene_text:
                 return ClassificationResult(
@@ -110,7 +192,7 @@ class RuleClassifier(PetSoundClassifier):
                     sound_type="long_meow",
                     emotion="attention_seeking",
                     intent="hungry",
-                    confidence=0.70,
+                    confidence=0.75,
                 )
 
         # Scene text: defensive
@@ -122,10 +204,20 @@ class RuleClassifier(PetSoundClassifier):
                     sound_type="hiss",
                     emotion="defensive",
                     intent="defensive",
-                    confidence=0.72,
+                    confidence=0.75,
                 )
 
-        # If duration > 2 seconds -> long_meow / attention_seeking
+        # Low energy variability + short → purr
+        if variability < 0.3 and duration > 1:
+            return ClassificationResult(
+                detected_species="cat",
+                sound_type="purr",
+                emotion="relaxed",
+                intent="relaxed",
+                confidence=0.55,
+            )
+
+        # If duration > 2 seconds → long meow
         if duration > 2:
             return ClassificationResult(
                 detected_species="cat",
@@ -135,7 +227,7 @@ class RuleClassifier(PetSoundClassifier):
                 confidence=0.65,
             )
 
-        # Default
+        # Short sound → short meow
         return ClassificationResult(
             detected_species="cat",
             sound_type="short_meow",

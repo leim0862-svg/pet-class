@@ -92,11 +92,46 @@ class TestRuleClassifier:
         assert result.detected_species == "unknown"
         assert result.confidence == pytest.approx(0.30)
 
-    def test_no_pet_type_hint_returns_unknown(self):
+    def test_no_pet_type_hint_infers_from_audio(self):
+        # Without pet_type_hint and no clear audio features → unknown
         req = ClassifyRequest(audio_path="/tmp/test.wav")
         result = self.classifier.classify(req)
         assert result.detected_species == "unknown"
         assert result.confidence == pytest.approx(0.40)
+
+    def test_no_pet_type_inferred_dog_from_pitch(self):
+        # Low pitch → should infer dog
+        audio = AudioInfo(
+            sample_rate=44100,
+            duration_seconds=3.0,
+            rms_energy=0.05,
+            zero_crossing_rate=0.2,
+            audio_quality="good",
+            energy_peak_count=2,
+            spectral_centroid=1000,
+            pitch_fundamental=200,
+            energy_variability=0.5,
+        )
+        req = ClassifyRequest(audio_path="/tmp/test.wav", audio_info=audio)
+        result = self.classifier.classify(req)
+        assert result.detected_species == "dog"
+
+    def test_no_pet_type_inferred_cat_from_pitch(self):
+        # High pitch → should infer cat
+        audio = AudioInfo(
+            sample_rate=44100,
+            duration_seconds=3.0,
+            rms_energy=0.04,
+            zero_crossing_rate=0.15,
+            audio_quality="good",
+            energy_peak_count=0,
+            spectral_centroid=3000,
+            pitch_fundamental=900,
+            energy_variability=0.2,
+        )
+        req = ClassifyRequest(audio_path="/tmp/test.wav", audio_info=audio)
+        result = self.classifier.classify(req)
+        assert result.detected_species == "cat"
 
     # -- Dog rules --
 
@@ -108,6 +143,7 @@ class TestRuleClassifier:
             zero_crossing_rate=0.2,
             audio_quality="good",
             energy_peak_count=4,
+            energy_variability=1.5,
         )
         req = ClassifyRequest(
             audio_path="/tmp/test.wav",
@@ -119,7 +155,7 @@ class TestRuleClassifier:
         assert result.sound_type == "continuous_bark"
         assert result.emotion == "alert"
         assert result.intent == "alert"
-        assert result.confidence == pytest.approx(0.68)
+        assert result.confidence == pytest.approx(0.72)
 
     def test_dog_short_duration(self):
         audio = AudioInfo(
@@ -140,7 +176,7 @@ class TestRuleClassifier:
         assert result.sound_type == "short_bark"
         assert result.emotion == "excited"
         assert result.intent == "attention_seeking"
-        assert result.confidence == pytest.approx(0.62)
+        assert result.confidence == pytest.approx(0.65)
 
     def test_dog_scene_text_alert_keywords(self):
         audio = AudioInfo(
@@ -162,9 +198,11 @@ class TestRuleClassifier:
             assert result.detected_species == "dog"
             assert result.sound_type == "continuous_bark"
             assert result.intent == "alert"
-            assert result.confidence == pytest.approx(0.72)
+            assert result.confidence == pytest.approx(0.78)
 
     def test_dog_default(self):
+        # 3s duration, 1 energy peak, no special scene text
+        # Falls through to energy_peak_count >= 1 → short_bark
         audio = AudioInfo(
             sample_rate=44100,
             duration_seconds=3.0,
@@ -181,10 +219,8 @@ class TestRuleClassifier:
         )
         result = self.classifier.classify(req)
         assert result.detected_species == "dog"
-        assert result.sound_type == "unknown"
-        assert result.emotion == "unknown"
-        assert result.intent == "unknown"
-        assert result.confidence == pytest.approx(0.50)
+        assert result.sound_type == "short_bark"
+        assert result.confidence == pytest.approx(0.58)
 
     # -- Cat rules --
 
@@ -197,7 +233,7 @@ class TestRuleClassifier:
             audio_quality="good",
             energy_peak_count=0,
         )
-        for keyword in ["食盆", "吃", "饿", "饭"]:
+        for keyword in ["食盆", "吃", "饿", "饭", "零食"]:
             req = ClassifyRequest(
                 audio_path="/tmp/test.wav",
                 pet_type_hint="cat",
@@ -209,7 +245,7 @@ class TestRuleClassifier:
             assert result.sound_type == "long_meow"
             assert result.emotion == "attention_seeking"
             assert result.intent == "hungry"
-            assert result.confidence == pytest.approx(0.70)
+            assert result.confidence == pytest.approx(0.75)
 
     def test_cat_defensive_keywords(self):
         audio = AudioInfo(
@@ -232,7 +268,7 @@ class TestRuleClassifier:
             assert result.sound_type == "hiss"
             assert result.emotion == "defensive"
             assert result.intent == "defensive"
-            assert result.confidence == pytest.approx(0.72)
+            assert result.confidence == pytest.approx(0.75)
 
     def test_cat_long_duration(self):
         audio = AudioInfo(
@@ -242,6 +278,7 @@ class TestRuleClassifier:
             zero_crossing_rate=0.15,
             audio_quality="good",
             energy_peak_count=0,
+            energy_variability=0.5,
         )
         req = ClassifyRequest(
             audio_path="/tmp/test.wav",
